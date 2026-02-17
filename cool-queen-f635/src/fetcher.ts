@@ -1,5 +1,6 @@
 import { fetchAndParseFeed, parseDateToTimestamp } from './rss-parser';
 import { getActiveFeeds, updateFeedLastFetched, insertArticle, insertLog, getSetting } from './db';
+import { batchFetchFulltext } from './fulltext-fetcher';
 import type { Feed, Article } from './types';
 
 // 并发控制：限制同时执行的任务数量
@@ -67,6 +68,26 @@ export async function fetchAllFeeds(db: D1Database): Promise<{ success: number; 
     message: `抓取完成！成功 ${successCount}/${feeds.length}，失败 ${failedCount}`,
     duration_ms: duration
   });
+
+  // 自动触发全文抓取（异步执行，不阻塞）
+  try {
+    await insertLog(db, {
+      status: 'info',
+      message: '开始抓取缺失的全文内容...'
+    });
+    
+    const fulltextResult = await batchFetchFulltext(db, 20);
+    
+    await insertLog(db, {
+      status: 'success',
+      message: `全文抓取完成！成功 ${fulltextResult.success}，失败 ${fulltextResult.failed}`
+    });
+  } catch (error: any) {
+    await insertLog(db, {
+      status: 'error',
+      message: `全文抓取失败: ${error.message}`
+    });
+  }
 
   return { success: successCount, failed: failedCount };
 }

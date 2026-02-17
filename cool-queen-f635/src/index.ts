@@ -1,6 +1,7 @@
 import { requireAuth, unauthorizedResponse, jsonResponse, errorResponse } from './auth';
 import { parseOPML } from './opml-parser';
 import { fetchAllFeeds, fetchSingleFeed } from './fetcher';
+import { batchFetchFulltext } from './fulltext-fetcher';
 import {
 	insertFeedIfNotExists,
 	getAllFeeds,
@@ -130,6 +131,10 @@ export default {
 						await updateSetting(env.rss_database, 'max_articles_per_feed', body.max_articles_per_feed);
 					}
 					response = jsonResponse({ message: '设置已更新' });
+				} else if (path === '/api/fulltext/fetch' && request.method === 'POST') {
+					// 手动触发全文抓取
+					ctx.waitUntil(batchFetchFulltext(env.rss_database, 20));
+					response = jsonResponse({ message: '全文抓取任务已启动' });
 				} else if (path === '/api/clear-all' && request.method === 'POST') {
 					// 危险操作：清空所有数据
 					await env.rss_database.batch([

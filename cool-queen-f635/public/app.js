@@ -341,6 +341,21 @@ async function fetchAllFeeds() {
   }
 }
 
+// 抓取全文内容
+async function fetchFulltext() {
+  try {
+    await apiRequest('/api/fulltext/fetch', { method: 'POST' });
+    alert('全文抓取任务已启动，将自动为没有正文的文章抓取完整内容');
+    
+    // 立即刷新日志
+    setTimeout(() => loadLogs(), 1000);
+    setTimeout(() => loadLogs(), 3000);
+    setTimeout(() => loadLogs(), 5000);
+  } catch (error) {
+    alert('启动失败：' + error.message);
+  }
+}
+
 // 清空所有数据（危险操作）
 async function clearAllData() {
   const confirmed = confirm('⚠️ 危险操作！\n\n确定要清空所有数据吗？\n这将删除：\n- 所有订阅源（feeds）\n- 所有文章（articles）\n- 所有日志（logs）\n\n此操作不可恢复！');
