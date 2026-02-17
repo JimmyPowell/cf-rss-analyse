@@ -2,6 +2,7 @@ import { requireAuth, unauthorizedResponse, jsonResponse, errorResponse } from '
 import { parseOPML } from './opml-parser';
 import { fetchAllFeeds, fetchSingleFeed } from './fetcher';
 import { batchFetchFulltext } from './fulltext-fetcher';
+import { analyzeAndRecommend, analyzeAllInBatches, getRecommendedArticles, updateRecommendationStatus } from './ai-analyzer';
 import {
 	insertFeedIfNotExists,
 	getAllFeeds,
@@ -135,6 +136,92 @@ export default {
 					// 手动触发全文抓取
 					ctx.waitUntil(batchFetchFulltext(env.rss_database, 20));
 					response = jsonResponse({ message: '全文抓取任务已启动' });
+				} else if (path === '/api/preferences' && request.method === 'GET') {
+					// 获取用户偏好列表
+					const result = await env.rss_database.prepare(`
+						SELECT * FROM user_preferences ORDER BY created_at DESC
+					`).all();
+					response = jsonResponse(result.results || []);
+				} else if (path === '/api/preferences' && request.method === 'POST') {
+					// 添加用户偏好
+					const body = await request.json() as any;
+					const now = Math.floor(Date.now() / 1000);
+					await env.rss_database.prepare(`
+						INSERT INTO user_preferences (preference_text, active, created_at, updated_at)
+						VALUES (?, 1, ?, ?)
+					`).bind(body.preference_text, now, now).run();
+					response = jsonResponse({ message: '偏好已添加' });
+				} else if (path.match(/^\/api\/preferences\/\d+$/) && request.method === 'DELETE') {
+					// 删除用户偏好
+					const prefId = parseInt(path.split('/').pop()!);
+					await env.rss_database.prepare(`
+						DELETE FROM user_preferences WHERE id = ?
+					`).bind(prefId).run();
+					response = jsonResponse({ message: '偏好已删除' });
+				} else if (path === '/api/ai/analyze' && request.method === 'POST') {
+					// 触发 AI 分析
+					const body = await request.json() as any;
+					const analyzeAll = body.analyze_all || false;
+					const batchSize = body.batch_size || 20;
+					const maxBatches = body.max_batches || 50;
+					
+					const aiConfig = {
+						url: 'https://gateway.ai.cloudflare.com/v1/34676da33182ffff9a65471cba87e0c4/rss-analyse/compat/chat/completions',
+						token: env.AI_GATEWAY_TOKEN || ''
+					};
+					
+					if (analyzeAll) {
+						// 批量分析所有未推荐的文章
+						ctx.waitUntil(
+							analyzeAllInBatches(env.rss_database, aiConfig, batchSize, maxBatches)
+								.catch(error => {
+									return env.rss_database.prepare(`
+										INSERT INTO fetch_logs (status, message, created_at)
+										VALUES ('error', ?, ?)
+									`).bind(
+										`AI 批量分析失败: ${error.message}`,
+										Math.floor(Date.now() / 1000)
+									).run();
+								})
+						);
+					} else {
+						// 只分析一批
+						ctx.waitUntil(
+							analyzeAndRecommend(env.rss_database, aiConfig, batchSize)
+								.then(result => {
+									return env.rss_database.prepare(`
+										INSERT INTO fetch_logs (status, message, created_at)
+										VALUES ('success', ?, ?)
+									`).bind(
+										`AI 分析完成！分析 ${result.analyzed} 篇，推荐 ${result.recommended} 篇`,
+										Math.floor(Date.now() / 1000)
+									).run();
+								})
+								.catch(error => {
+									return env.rss_database.prepare(`
+										INSERT INTO fetch_logs (status, message, created_at)
+										VALUES ('error', ?, ?)
+									`).bind(
+										`AI 分析失败: ${error.message}`,
+										Math.floor(Date.now() / 1000)
+									).run();
+								})
+						);
+					}
+					
+					response = jsonResponse({ message: 'AI 分析任务已启动' });
+				} else if (path === '/api/recommendations' && request.method === 'GET') {
+					// 获取推荐文章列表
+					const status = url.searchParams.get('status') || 'pending';
+					const limit = parseInt(url.searchParams.get('limit') || '50');
+					const recommendations = await getRecommendedArticles(env.rss_database, status, limit);
+					response = jsonResponse(recommendations);
+				} else if (path.match(/^\/api\/recommendations\/\d+\/status$/) && request.method === 'PUT') {
+					// 更新推荐状态
+					const recId = parseInt(path.split('/')[3]);
+					const body = await request.json() as any;
+					await updateRecommendationStatus(env.rss_database, recId, body.status);
+					response = jsonResponse({ message: '状态已更新' });
 				} else if (path === '/api/clear-all' && request.method === 'POST') {
 					// 危险操作：清空所有数据
 					await env.rss_database.batch([

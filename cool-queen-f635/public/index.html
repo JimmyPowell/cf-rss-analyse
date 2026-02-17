@@ -50,6 +50,9 @@
 						<button onclick="fetchFulltext()" class="bg-indigo-500 text-white px-6 py-2 rounded-lg hover:bg-indigo-600 transition">
 							📄 抓取全文
 						</button>
+						<button onclick="togglePreferences()" class="bg-pink-500 text-white px-6 py-2 rounded-lg hover:bg-pink-600 transition">
+							🤖 AI 偏好
+						</button>
 						<button onclick="loadData()" class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition">
 							刷新
 						</button>
@@ -86,9 +89,57 @@
 					</div>
 				</div>
 
+				<!-- AI 偏好设置面板 -->
+				<div id="preferences-panel" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
+					<h2 class="text-xl font-bold mb-4">🤖 AI 推荐偏好</h2>
+					<div class="mb-4">
+						<label class="block text-gray-700 mb-2">描述你的兴趣（自然语言）</label>
+						<textarea id="preference-input" rows="3" 
+							placeholder="例如：我对机器学习、深度学习、AI 应用感兴趣；关注 Web 开发、React、TypeScript 相关技术"
+							class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-500"></textarea>
+					</div>
+					<button onclick="addPreference()" class="bg-pink-500 text-white px-6 py-2 rounded-lg hover:bg-pink-600 transition mb-4">
+						添加偏好
+					</button>
+					
+					<div class="border-t pt-4 mt-4">
+						<h3 class="font-bold mb-3">AI 分析设置</h3>
+						<div class="grid grid-cols-2 gap-4 mb-4">
+							<div>
+								<label class="block text-sm text-gray-700 mb-1">每批分析数量</label>
+								<input type="number" id="batch-size" value="20" min="10" max="50" 
+									class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+							</div>
+							<div>
+								<label class="block text-sm text-gray-700 mb-1">最多分析批数</label>
+								<input type="number" id="max-batches" value="50" min="1" max="100" 
+									class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+							</div>
+						</div>
+						<div class="flex gap-2">
+							<button onclick="triggerAIAnalysis(false)" class="bg-purple-500 text-white px-6 py-2 rounded-lg hover:bg-purple-600 transition">
+								🚀 分析一批
+							</button>
+							<button onclick="triggerAIAnalysis(true)" class="bg-indigo-600 text-white px-6 py-2 rounded-lg hover:bg-indigo-700 transition font-bold">
+								� 分析全部
+							</button>
+						</div>
+						<p class="text-xs text-gray-500 mt-2">
+							💡 提示：分析全部将循环处理所有未推荐的文章，每批间隔 1 秒
+						</p>
+					</div>
+					
+					<div class="border-t pt-4 mt-4">
+						<h3 class="font-bold mb-2">当前偏好列表：</h3>
+						<div id="preferences-list" class="space-y-2">
+							<div class="text-gray-500">暂无偏好</div>
+						</div>
+					</div>
+				</div>
+
 				<!-- 设置面板 -->
 				<div id="settings-panel" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
-					<h2 class="text-xl font-bold mb-4">⚙️ 设置</h2>
+					<h2 class="text-xl font-bold mb-4">⚙️ 系统设置</h2>
 					<div class="space-y-4">
 						<div>
 							<label class="block text-gray-700 mb-2">抓取频率（小时）</label>
@@ -111,6 +162,17 @@
 					<h2 class="text-xl font-bold mb-4">📝 实时日志</h2>
 					<div id="logs" class="bg-gray-50 p-4 rounded-lg h-64 overflow-y-auto font-mono text-sm">
 						<div class="text-gray-500">暂无日志</div>
+					</div>
+				</div>
+
+				<!-- AI 推荐文章 -->
+				<div class="bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg shadow-md p-6 mb-6">
+					<div class="flex justify-between items-center mb-4">
+						<h2 class="text-xl font-bold">⭐ AI 推荐文章</h2>
+						<button onclick="loadRecommendations()" class="text-sm text-pink-600 hover:text-pink-800">刷新</button>
+					</div>
+					<div id="recommendations" class="space-y-4">
+						<div class="text-gray-500">暂无推荐，请先设置偏好并运行 AI 分析</div>
 					</div>
 				</div>
 

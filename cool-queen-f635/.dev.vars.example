@@ -1,0 +1,5 @@
+# 认证 Token
+AUTH_TOKEN=your-secret-token-here
+
+# AI Gateway Token (Cloudflare AI Gateway)
+AI_GATEWAY_TOKEN=your-ai-gateway-token-here

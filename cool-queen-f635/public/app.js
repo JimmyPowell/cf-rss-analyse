@@ -94,7 +94,9 @@ async function loadData() {
     loadLogs(),
     loadArticles(),
     loadSettings(),
-    loadFeedFilter()
+    loadFeedFilter(),
+    loadPreferences(),
+    loadRecommendations()
   ]);
 }
 
@@ -298,6 +300,15 @@ function toggleSettings() {
   panel.classList.toggle('hidden');
 }
 
+// 切换偏好设置面板
+function togglePreferences() {
+  const panel = document.getElementById('preferences-panel');
+  panel.classList.toggle('hidden');
+  if (!panel.classList.contains('hidden')) {
+    loadPreferences();
+  }
+}
+
 // 导入 OPML
 async function importOPML() {
   const fileInput = document.getElementById('opml-file');
@@ -372,6 +383,170 @@ async function clearAllData() {
     loadData();
   } catch (error) {
     alert('清空失败：' + error.message);
+  }
+}
+
+// ========== AI 推荐功能 ==========
+
+// 加载用户偏好列表
+async function loadPreferences() {
+  try {
+    const preferences = await apiRequest('/api/preferences');
+    const container = document.getElementById('preferences-list');
+    
+    if (preferences.length === 0) {
+      container.innerHTML = '<div class="text-gray-500">暂无偏好</div>';
+      return;
+    }
+    
+    container.innerHTML = preferences.map(pref => `
+      <div class="flex justify-between items-center p-3 bg-pink-50 rounded-lg">
+        <div class="flex-1">
+          <p class="text-gray-800">${pref.preference_text}</p>
+          <p class="text-xs text-gray-500 mt-1">创建于 ${new Date(pref.created_at * 1000).toLocaleString('zh-CN')}</p>
+        </div>
+        <button onclick="deletePreference(${pref.id})" class="text-red-500 hover:text-red-700 ml-2">
+          删除
+        </button>
+      </div>
+    `).join('');
+  } catch (error) {
+    console.error('Failed to load preferences:', error);
+  }
+}
+
+// 添加用户偏好
+async function addPreference() {
+  const input = document.getElementById('preference-input');
+  const text = input.value.trim();
+  
+  if (!text) {
+    alert('请输入偏好描述');
+    return;
+  }
+  
+  try {
+    await apiRequest('/api/preferences', {
+      method: 'POST',
+      body: JSON.stringify({ preference_text: text })
+    });
+    
+    input.value = '';
+    alert('✅ 偏好已添加！');
+    loadPreferences();
+  } catch (error) {
+    alert('添加失败：' + error.message);
+  }
+}
+
+// 删除用户偏好
+async function deletePreference(id) {
+  if (!confirm('确定要删除这个偏好吗？')) return;
+  
+  try {
+    await apiRequest(`/api/preferences/${id}`, { method: 'DELETE' });
+    alert('✅ 偏好已删除！');
+    loadPreferences();
+  } catch (error) {
+    alert('删除失败：' + error.message);
+  }
+}
+
+// 触发 AI 分析
+async function triggerAIAnalysis(analyzeAll = false) {
+  const batchSize = parseInt(document.getElementById('batch-size')?.value || '20');
+  const maxBatches = parseInt(document.getElementById('max-batches')?.value || '50');
+  
+  if (analyzeAll) {
+    const estimatedTime = Math.ceil(maxBatches * 1.5 / 60); // 估算分钟数
+    const confirmed = confirm(
+      `🔥 批量分析全部文章\n\n` +
+      `配置：\n` +
+      `- 每批: ${batchSize} 篇\n` +
+      `- 最多: ${maxBatches} 批\n` +
+      `- 预计: ${estimatedTime} 分钟\n\n` +
+      `将分析所有未推荐的文章，确定继续吗？`
+    );
+    
+    if (!confirmed) return;
+  }
+  
+  try {
+    await apiRequest('/api/ai/analyze', {
+      method: 'POST',
+      body: JSON.stringify({
+        analyze_all: analyzeAll,
+        batch_size: batchSize,
+        max_batches: maxBatches
+      })
+    });
+    
+    if (analyzeAll) {
+      alert('🔥 AI 批量分析已启动！\n\n请查看日志了解实时进度。\n分析完成后会自动显示在推荐列表中。');
+      
+      // 启动日志轮询
+      startLogsPolling();
+      
+      // 定时刷新推荐
+      const refreshInterval = setInterval(() => {
+        loadRecommendations();
+      }, 10000);
+      
+      // 2 分钟后停止自动刷新
+      setTimeout(() => {
+        clearInterval(refreshInterval);
+        stopLogsPolling();
+      }, 120000);
+    } else {
+      alert('🚀 AI 分析任务已启动！\n\n请查看日志了解进度，分析完成后刷新推荐列表。');
+      
+      // 定时刷新日志和推荐
+      setTimeout(() => loadLogs(), 2000);
+      setTimeout(() => loadLogs(), 5000);
+      setTimeout(() => loadLogs(), 10000);
+      setTimeout(() => loadRecommendations(), 12000);
+    }
+  } catch (error) {
+    alert('启动失败：' + error.message);
+  }
+}
+
+// 加载推荐文章
+async function loadRecommendations() {
+  try {
+    const recommendations = await apiRequest('/api/recommendations?status=pending&limit=20');
+    const container = document.getElementById('recommendations');
+    
+    if (recommendations.length === 0) {
+      container.innerHTML = '<div class="text-gray-500">暂无推荐，请先设置偏好并运行 AI 分析</div>';
+      return;
+    }
+    
+    container.innerHTML = recommendations.map(rec => {
+      const date = new Date(rec.pub_date * 1000);
+      const dateStr = date.toLocaleDateString('zh-CN');
+      const scorePercent = (rec.relevance_score * 100).toFixed(0);
+      
+      return `
+        <div class="border-l-4 border-pink-500 bg-white p-4 rounded-lg hover:shadow-md transition cursor-pointer" onclick="viewArticle(${rec.article_id})">
+          <div class="flex justify-between items-start mb-2">
+            <h3 class="font-bold text-lg text-blue-600 hover:text-blue-800 flex-1">
+              ${rec.title}
+            </h3>
+            <span class="bg-pink-100 text-pink-800 text-xs px-2 py-1 rounded ml-2">
+              ${scorePercent}% 匹配
+            </span>
+          </div>
+          <p class="text-sm text-gray-600 mb-2">${rec.ai_reason}</p>
+          <div class="flex justify-between text-xs text-gray-500">
+            <span>📌 ${rec.preference_text}</span>
+            <span>来源: ${rec.feed_title || '未知'} · ${dateStr}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (error) {
+    console.error('Failed to load recommendations:', error);
   }
 }
 

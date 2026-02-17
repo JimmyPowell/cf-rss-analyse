@@ -174,3 +174,7 @@ dist
 *.db
 *.db-shm
 *.db-wal
+
+# Test files (may contain sensitive tokens)
+test-*.js
+test-*.html
