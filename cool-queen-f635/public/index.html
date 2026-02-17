@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>RSS 聚合器</title>
+		<script src="https://cdn.tailwindcss.com"></script>
+		<style>
+			.log-success { color: #10b981; }
+			.log-error { color: #ef4444; }
+			.log-info { color: #3b82f6; }
+		</style>
+	</head>
+	<body class="bg-gray-50">
+		<!-- 登录界面 -->
+		<div id="login-screen" class="min-h-screen flex items-center justify-center">
+			<div class="bg-white p-8 rounded-lg shadow-md w-96">
+				<h1 class="text-2xl font-bold mb-6 text-center">🔐 RSS 聚合器</h1>
+				<input type="password" id="token-input" placeholder="输入访问令牌" 
+					class="w-full px-4 py-2 border rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
+				<button onclick="login()" 
+					class="w-full bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600 transition">
+					登录
+				</button>
+				<p id="login-error" class="text-red-500 text-sm mt-2 hidden">令牌无效，请重试</p>
+			</div>
+		</div>
+
+		<!-- 主界面 -->
+		<div id="app" class="hidden min-h-screen p-6">
+			<div class="max-w-7xl mx-auto">
+				<!-- 头部 -->
+				<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+					<div class="flex justify-between items-center">
+						<h1 class="text-3xl font-bold">📰 RSS 聚合器控制台</h1>
+						<button onclick="logout()" class="text-red-500 hover:text-red-700">退出</button>
+					</div>
+				</div>
+
+				<!-- 操作按钮 -->
+				<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+					<div class="flex gap-4 flex-wrap items-center">
+						<label class="bg-green-500 text-white px-6 py-2 rounded-lg hover:bg-green-600 cursor-pointer transition">
+							导入 OPML
+							<input type="file" id="opml-file" accept=".opml,.xml" class="hidden" onchange="importOPML()">
+						</label>
+						<button onclick="fetchAllFeeds()" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition">
+							立即抓取
+						</button>
+						<button onclick="loadData()" class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition">
+							刷新
+						</button>
+						<button onclick="toggleSettings()" class="bg-purple-500 text-white px-6 py-2 rounded-lg hover:bg-purple-600 transition">
+							⚙️ 设置
+						</button>
+						<div class="ml-auto">
+							<button onclick="clearAllData()" class="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition font-bold border-2 border-red-800">
+								⚠️ 清空所有数据
+							</button>
+						</div>
+					</div>
+					<div class="mt-2 text-sm text-red-600">
+						<span class="font-bold">⚠️ 警告：</span>点击"清空所有数据"将永久删除所有订阅源、文章和日志，此操作不可恢复！
+					</div>
+				</div>
+
+				<!-- 统计数据 -->
+				<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+					<h2 class="text-xl font-bold mb-4">📊 统计数据</h2>
+					<div class="grid grid-cols-3 gap-4">
+						<div class="text-center">
+							<div class="text-3xl font-bold text-blue-500" id="feeds-count">0</div>
+							<div class="text-gray-600">订阅源</div>
+						</div>
+						<div class="text-center">
+							<div class="text-3xl font-bold text-green-500" id="articles-count">0</div>
+							<div class="text-gray-600">文章总数</div>
+						</div>
+						<div class="text-center">
+							<div class="text-lg text-gray-700" id="last-fetch">从未</div>
+							<div class="text-gray-600">最后抓取</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- 设置面板 -->
+				<div id="settings-panel" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
+					<h2 class="text-xl font-bold mb-4">⚙️ 设置</h2>
+					<div class="space-y-4">
+						<div>
+							<label class="block text-gray-700 mb-2">抓取频率（小时）</label>
+							<input type="number" id="fetch-interval" min="1" max="24" 
+								class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+						</div>
+						<div>
+							<label class="block text-gray-700 mb-2">每次最多抓取文章数</label>
+							<input type="number" id="max-articles" min="5" max="100" 
+								class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+						</div>
+						<button onclick="saveSettings()" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition">
+							保存设置
+						</button>
+					</div>
+				</div>
+
+				<!-- 实时日志 -->
+				<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+					<h2 class="text-xl font-bold mb-4">📝 实时日志</h2>
+					<div id="logs" class="bg-gray-50 p-4 rounded-lg h-64 overflow-y-auto font-mono text-sm">
+						<div class="text-gray-500">暂无日志</div>
+					</div>
+				</div>
+
+				<!-- 文章列表 -->
+				<div class="bg-white rounded-lg shadow-md p-6">
+					<div class="flex justify-between items-center mb-4">
+						<h2 class="text-xl font-bold">📰 文章列表</h2>
+						<div class="flex gap-2 items-center">
+							<label class="text-sm text-gray-600">筛选来源：</label>
+							<select id="feed-filter" onchange="filterArticles()" class="px-3 py-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+								<option value="">全部</option>
+							</select>
+						</div>
+					</div>
+					<div id="articles" class="space-y-4">
+						<div class="text-gray-500">暂无文章</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- 文章详情模态框 -->
+		<div id="article-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onclick="closeArticleModal(event)">
+			<div class="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden" onclick="event.stopPropagation()">
+				<div class="flex justify-between items-center p-6 border-b">
+					<h2 id="modal-title" class="text-2xl font-bold">文章标题</h2>
+					<button onclick="closeArticleModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+				</div>
+				<div class="p-6 overflow-y-auto" style="max-height: calc(90vh - 140px);">
+					<div class="mb-4 text-sm text-gray-600">
+						<span id="modal-feed">来源</span> · 
+						<span id="modal-date">日期</span> · 
+						<a id="modal-link" href="#" target="_blank" class="text-blue-600 hover:underline">查看原文 →</a>
+					</div>
+					<div id="modal-content" class="prose max-w-none">
+						<!-- 文章内容 -->
+					</div>
+				</div>
+			</div>
+		<script src="/app.js"></script>
+	</body>
+</html>
